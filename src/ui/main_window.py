@@ -66,7 +66,10 @@ class MainWindow(QMainWindow):
         self.checkpoint_repo = checkpoint_repo or CheckpointRepository(self.db_manager)
         self.alert_state_repo = AlertStateRepository(self.db_manager)
         self.incident_repo = IncidentRepository(self.db_manager)
-        self.detection_engine = detection_engine or default_detection_engine()
+        self.detection_engine = detection_engine or default_detection_engine(
+            keylogger_detection_enabled=self.config.keylogger_detection_enabled,
+            keylogger_capture_api_indicators=self.config.keylogger_capture_api_indicators,
+        )
         self.incident_manager = incident_manager or IncidentManager(repository=self.incident_repo)
 
         self.win_collector = WindowsEventCollector(

@@ -70,6 +70,18 @@ class SettingsView(QWidget):
         paths_layout.addRow("SQLite Database:", make_value_lbl(str(config.database_path)))
         paths_layout.addRow("Log Directory:", make_value_lbl(str(config.log_dir)))
         paths_layout.addRow("Host System:", QLabel(f"{socket.gethostname()} ({platform.system()} {platform.release()})"))
+        paths_layout.addRow(
+            "Keylogger Detection:",
+            QLabel(
+                "Enabled"
+                if config.keylogger_detection_enabled
+                else "Disabled"
+            ),
+        )
+        paths_layout.addRow(
+            "Capture API Indicators:",
+            make_value_lbl(", ".join(config.keylogger_capture_api_indicators)),
+        )
         self.lbl_storage_notice = QLabel(
             f"Events older than {config.retention_days} days are removed at startup. "
             "The database and logs are not encrypted; protect this folder with Windows ACLs. "

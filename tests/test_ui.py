@@ -19,7 +19,7 @@ import pytest
 # Force offscreen rendering before any Qt import
 os.environ["QT_QPA_PLATFORM"] = "offscreen"
 
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QWidget
 
 from src.core.config import AppConfig
 from src.core.events import EventCategory, EventSeverity, SecurityEvent
@@ -44,6 +44,17 @@ def qapp():
     if app is None:
         app = QApplication(sys.argv)
     return app
+
+
+@pytest.fixture(autouse=True)
+def close_qt_windows(qapp: QApplication):
+    """Close all windows and release Qt timers after each UI test."""
+    yield
+    for widget in list(QApplication.topLevelWidgets()):
+        if isinstance(widget, QWidget):
+            widget.close()
+            widget.deleteLater()
+    qapp.processEvents()
 
 
 @pytest.fixture()

@@ -108,3 +108,30 @@ def test_environment_data_directory_must_be_absolute(
     monkeypatch.setenv("MINISOC_DATA_DIR", "relative-storage")
     with pytest.raises(ValueError, match="must be an absolute path"):
         AppConfig(auto_create_dirs=False)
+
+
+def test_keylogger_detection_configuration(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("MINISOC_KEYLOGGER_ENABLED", "false")
+    monkeypatch.setenv("MINISOC_KEYLOGGER_INDICATORS", " CustomHook, Keyboard.Listener ")
+
+    config = AppConfig(auto_create_dirs=False)
+
+    assert config.keylogger_detection_enabled is False
+    assert config.keylogger_capture_api_indicators == (
+        "customhook",
+        "keyboard.listener",
+    )
+
+
+def test_keylogger_enabled_environment_requires_valid_boolean(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("MINISOC_KEYLOGGER_ENABLED", "sometimes")
+
+    with pytest.raises(ValueError, match="must be a boolean value"):
+        AppConfig(auto_create_dirs=False)
+
+
+def test_keylogger_enabled_direct_setting_requires_boolean() -> None:
+    with pytest.raises(ValueError, match="must be a boolean"):
+        AppConfig(keylogger_detection_enabled="false", auto_create_dirs=False)

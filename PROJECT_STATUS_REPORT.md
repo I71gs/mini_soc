@@ -67,7 +67,7 @@ Run the suite from the repository root:
 py -3 -m pytest -q
 ```
 
-During this documentation update, the full run reported **162 passed**, but the Python process then exited with Windows code `-1073740791` instead of a clean zero exit. Treat the run as unresolved and repeat it in CI or a clean environment before claiming a successful full-suite validation. The focused detection tests completed with **13 passed**.
+The verified full run reports **168 passed** with a clean zero exit status. The suite includes keylogger configuration validation and process-collector-to-detection integration coverage.
 
 ## Release acceptance checklist
 

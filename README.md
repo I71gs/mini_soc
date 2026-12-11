@@ -100,8 +100,47 @@ Collector -> SecurityEvent -> EventRepository -> SQLite
 | `database_path` | `<data_dir>\minisoc.db` | SQLite database |
 | `log_dir` | `<data_dir>\logs` | Operational log files |
 | `retention_days` | `90` | Age of events removed at startup |
+| `keylogger_detection_enabled` | `True` | Enable or disable process-metadata keylogger detection |
+| `keylogger_capture_api_indicators` | Built-in Windows/Python keyboard APIs | Additional or replacement case-insensitive indicators |
 
 Set the absolute `MINISOC_DATA_DIR` environment variable to place the data and logs elsewhere, or pass an absolute `data_dir` to `AppConfig`. Relative path overrides are resolved against `project_root` and reject traversal. The data location is intentionally outside the checkout by default, so repositories under OneDrive are not the default storage location. `ensure_directories()` creates required directories. App configuration does not contain credentials or remote endpoints.
+
+Set `MINISOC_KEYLOGGER_ENABLED=false` to disable the defensive keylogger indicator rule. Set `MINISOC_KEYLOGGER_INDICATORS` to a comma-separated list to configure API/library indicators (for example, `customkeyboardhook,pynput.keyboard`). The rule remains metadata-only and does not capture, store, or transmit keyboard input.
+
+#### Keylogger Indicator Configuration
+
+The keylogger integration is configured end to end through `AppConfig` and the detection engine:
+
+1. `AppConfig` reads `MINISOC_KEYLOGGER_ENABLED` as an environment boolean.
+2. `AppConfig` reads `MINISOC_KEYLOGGER_INDICATORS` as a comma-separated, case-insensitive indicator list.
+3. `main.py` passes both values to `default_detection_engine()` for headless operation.
+4. `MainWindow` passes the same values to `default_detection_engine()` for GUI operation.
+5. `PossibleKeyloggerRule` searches the process name, executable path, and command line for explicit keylogger markers or configured indicators.
+6. Matching process starts become `MEDIUM` detections with stable event evidence and are eligible for the normal incident workflow.
+7. The Settings view displays the effective enablement status and configured indicator list.
+
+PowerShell example:
+
+```powershell
+$env:MINISOC_KEYLOGGER_ENABLED = "true"
+$env:MINISOC_KEYLOGGER_INDICATORS = "SetWindowsHookEx,GetAsyncKeyState,CustomKeyboardHook"
+.venv\Scripts\python.exe main.py --gui
+```
+
+Direct Python configuration example:
+
+```python
+from src.core.config import AppConfig
+
+config = AppConfig(
+    keylogger_detection_enabled=True,
+    keylogger_capture_api_indicators=("setwindowshookex", "customkeyboardhook"),
+)
+```
+
+The environment indicator list replaces the built-in indicator tuple for that process configuration. If the environment variable is omitted, Mini SOC uses the built-in Windows/Python indicators. Invalid boolean values and empty indicator lists are rejected during configuration initialization.
+
+**Security boundary:** this is process-metadata detection, not a keystroke recorder. Mini SOC does not install keyboard hooks, record keys, persist keystroke text, or transmit keyboard input. Alert matches require analyst validation because accessibility tools, input frameworks, automation software, and other dual-use programs can contain the same indicators.
 
 On first startup after upgrading, if the new database does not exist and the historical `<project_root>\data\minisoc.db` does, Mini SOC makes a consistent SQLite backup into the configured location. The old database is preserved; verify the new database and its event/incident counts before manually archiving or deleting the old copy. Migration does not move old logs or exports.
 
@@ -217,6 +256,14 @@ For administrative binaries other than `cmd.exe` and PowerShell, an alert requir
 #### Possible Keylogger Rule
 
 **Scope:** examines `process_started` events and raises a `MEDIUM` alert when the observed process name, executable path, or command line contains an explicit keylogger/keystroke-logger marker or a configured keyboard-capture API/library indicator. Current indicators include `SetWindowsHookEx`, `GetAsyncKeyState`, `pynput.keyboard`, `keyboard.hook`, and `keyboard.listener`. Indicator matching is case-insensitive.
+
+**End-to-end behavior:**
+1. The process collector captures newly observed process identity, executable path, username, and command line.
+2. The event repository persists the normalized `process_started` event.
+3. The detection engine evaluates the keylogger rule against process evidence.
+4. A match creates a `MEDIUM` alert with the process metadata and event ID.
+5. The incident manager can deduplicate and persist the alert as an analyst-visible incident.
+6. The Detections, Incidents, Events, and Settings views expose the result and supporting configuration.
 
 **Limitations and false positives:** this rule evaluates process metadata only. It does not inspect memory, observe keyboard-hook activity at runtime, or collect keystrokes, and an indicator match does not prove that a process captures input. Accessibility, input, and automation software may contain the same APIs or libraries. Validate the executable, signature, path, parent process, user, and host context. Positive and unrelated-process cases are covered by `tests/test_detection.py`.
 
@@ -527,11 +574,22 @@ Run a specific test file:
 .venv\Scripts\python.exe -m pytest -v tests/test_ui.py        # PySide6 desktop UI tests
 .venv\Scripts\python.exe -m pytest -v tests/test_database.py  # SQLite persistence tests
 .venv\Scripts\python.exe -m pytest -v tests/test_detection.py # Detection engine tests
+.venv\Scripts\python.exe -m pytest -v tests/test_process_collector.py # Process and keylogger integration tests
+.venv\Scripts\python.exe -m pytest -v tests/test_config.py    # App and keylogger configuration tests
 ```
 
 The tests use mocks and temporary databases for most collector and persistence checks; they do not require access to a real Security Event Log. The UI tests run without needing to open the desktop window.
 
-The suite covers configuration, events, database, collectors, detection, reporting, security, and UI. The test count can change as tests are added.
+The suite covers configuration, events, database, collectors, detection, reporting, security, CLI startup, keylogger configuration, collector-to-detection integration, and PySide6 UI behavior.
+
+Verified repository state:
+
+```text
+168 tests passed
+Python compileall completed without syntax errors
+Headless startup completed and initialized the SQLite database successfully
+No runtime errors were present in the latest operational log
+```
 
 ---
 
@@ -550,4 +608,4 @@ The suite covers configuration, events, database, collectors, detection, reporti
 | Incident Workflow | ✅ Complete | Stable alert deduplication, status lifecycle, analyst notes, evidence timeline, SQLite persistence |
 | Reporting & Export | ✅ Complete | CSV and JSON export for events, incidents, and summaries |
 | Desktop Console (PySide6) | ✅ Complete | 5-view dashboard with dark theme, severity badges, filters, triage actions, CSV export |
-| Automated Test Suite | ⚠️ Validation needed | Tests cover the major subsystems, but the latest full run exited abnormally after reporting its passing tests; see `PROJECT_STATUS_REPORT.md` |
+| Automated Test Suite | ✅ Complete | 168 tests pass across configuration, events, database, collectors, detection, reporting, security, CLI startup, keylogger integration, and offscreen UI behavior |

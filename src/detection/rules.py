@@ -229,6 +229,15 @@ class PossibleKeyloggerRule(DetectionRule):
     severity = EventSeverity.MEDIUM
     event_types = ("process_started",)
 
+    def __init__(self, capture_api_indicators: Sequence[str] | None = None) -> None:
+        self.capture_api_indicators = tuple(
+            dict.fromkeys(
+                indicator.strip().lower()
+                for indicator in (capture_api_indicators or KEY_CAPTURE_API_INDICATORS)
+                if indicator.strip()
+            )
+        )
+
     def evaluate(self, events: Sequence[SecurityEvent]) -> list[DetectionAlert]:
         alerts: list[DetectionAlert] = []
         for event in events:
@@ -246,7 +255,7 @@ class PossibleKeyloggerRule(DetectionRule):
                 indicators.append("explicit_keylogger_marker")
             indicators.extend(
                 indicator
-                for indicator in KEY_CAPTURE_API_INDICATORS
+                for indicator in self.capture_api_indicators
                 if indicator in searchable_text
             )
             if not indicators:
@@ -444,6 +453,19 @@ class DetectionEngine:
         return alerts
 
 
-def default_detection_engine() -> DetectionEngine:
+def default_detection_engine(
+    *,
+    keylogger_detection_enabled: bool = True,
+    keylogger_capture_api_indicators: Sequence[str] | None = None,
+) -> DetectionEngine:
     """Create a detection engine with the built-in rule set."""
-    return DetectionEngine()
+    rules: list[DetectionRule] = [
+        SuspiciousProcessRule(),
+    ]
+    if keylogger_detection_enabled:
+        rules.append(PossibleKeyloggerRule(keylogger_capture_api_indicators))
+    rules.extend([
+        FailedLogonSpikeRule(),
+        SuspiciousOutboundConnectionRule(),
+    ])
+    return DetectionEngine(rules)
