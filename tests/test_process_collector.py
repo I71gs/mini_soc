@@ -10,6 +10,7 @@ from src.core.events import EventCategory, EventSeverity
 from src.database.connection import DatabaseManager
 from src.database.event_repository import EventRepository
 from src.database.schema import initialize_database
+from src.detection.rules import default_detection_engine
 
 
 def _create_mock_process(
@@ -178,6 +179,37 @@ def test_pid_reuse_detection() -> None:
     assert len(events2) == 1
     assert events2[0].attributes["name"] == "new.exe"
     assert events2[0].attributes["create_time"] == 1700000099.0
+
+
+def test_process_collector_keylogger_detection_integration() -> None:
+    marker_process = _create_mock_process(
+        602,
+        "python.exe",
+        1700000051.0,
+        "C:\\Python\\python.exe",
+        "Admin",
+    )
+    marker_process.cmdline.return_value = [
+        "python.exe",
+        "-c",
+        "import time",
+        "--keylogger-test",
+        "SetWindowsHookEx",
+    ]
+    collector = ProcessCollector()
+
+    with patch("psutil.process_iter", return_value=[marker_process]):
+        events = collector.collect_events()
+
+    alerts = default_detection_engine().evaluate(events)
+    keylogger_alerts = [
+        alert for alert in alerts if alert.rule_name == "possible_keylogger"
+    ]
+
+    assert len(events) == 1
+    assert len(keylogger_alerts) == 1
+    assert "explicit_keylogger_marker" in keylogger_alerts[0].attributes["indicators"]
+    assert "setwindowshookex" in keylogger_alerts[0].attributes["indicators"]
 
 
 def test_process_collector_persistence_integration(tmp_path: Path) -> None:

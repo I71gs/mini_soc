@@ -1,7 +1,7 @@
 from datetime import datetime, timedelta, timezone
 
 from src.core.events import EventCategory, EventSeverity, SecurityEvent
-from src.detection.rules import DetectionEngine
+from src.detection.rules import DetectionEngine, PossibleKeyloggerRule, default_detection_engine
 from src.incidents.manager import IncidentManager
 
 
@@ -87,6 +87,46 @@ def test_detection_engine_flags_keyboard_capture_api_and_ignores_unrelated_proce
     assert len(alerts) == 1
     assert alerts[0].related_event_ids == [str(suspicious_event.event_id)]
     assert "setwindowshookex" in alerts[0].attributes["indicators"]
+
+
+def test_possible_keylogger_rule_supports_custom_capture_indicators():
+    event = _make_event(
+        source="process_collector",
+        event_type="process_started",
+        attributes={
+            "name": "input-helper.exe",
+            "pid": 2471,
+            "command_line": "input-helper.exe --capture CustomKeyboardHook",
+        },
+    )
+
+    alerts = DetectionEngine(
+        [PossibleKeyloggerRule(("customkeyboardhook",))]
+    ).evaluate([event])
+
+    keylogger_alerts = [
+        alert for alert in alerts if alert.rule_name == "possible_keylogger"
+    ]
+    assert len(keylogger_alerts) == 1
+    assert "customkeyboardhook" in keylogger_alerts[0].attributes["indicators"]
+
+
+def test_default_detection_engine_can_disable_keylogger_rule():
+    event = _make_event(
+        source="process_collector",
+        event_type="process_started",
+        attributes={
+            "name": "C:\\Users\\Public\\keylogger.exe",
+            "pid": 2472,
+            "command_line": "keylogger.exe",
+        },
+    )
+
+    alerts = default_detection_engine(
+        keylogger_detection_enabled=False,
+    ).evaluate([event])
+
+    assert not any(alert.rule_name == "possible_keylogger" for alert in alerts)
 
 
 def test_detection_engine_flags_failed_logon_spike():

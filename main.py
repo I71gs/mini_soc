@@ -24,7 +24,7 @@ from src.database.connection import DatabaseManager, migrate_legacy_database
 from src.database.event_repository import EventRepository
 from src.database.incident_repository import IncidentRepository
 from src.database.schema import initialize_database
-from src.detection.rules import DetectionEngine
+from src.detection.rules import default_detection_engine
 from src.incidents.manager import IncidentManager
 
 
@@ -213,7 +213,10 @@ def main() -> None:
 
     # Rule-based detection and alerting on recently captured events
     all_events = repo.list_events(limit=500)
-    detection_engine = DetectionEngine()
+    detection_engine = default_detection_engine(
+        keylogger_detection_enabled=config.keylogger_detection_enabled,
+        keylogger_capture_api_indicators=config.keylogger_capture_api_indicators,
+    )
     alerts = detection_engine.evaluate(all_events)
     incident_manager = IncidentManager(repository=incident_repo)
     incidents = incident_manager.create_from_alerts(alerts)

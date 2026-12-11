@@ -24,7 +24,9 @@ def run_app() -> int:
     window.show()
     window.start_monitoring()
 
-    return app.exec()
+    exit_code = app.exec()
+    window.close()
+    return exit_code
 
 
 if __name__ == "__main__":

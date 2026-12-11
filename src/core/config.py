@@ -20,6 +20,40 @@ DEFAULT_APP_NAME = "Mini SOC"
 DEFAULT_APP_VERSION = "0.1.0"
 DATA_DIRECTORY_NAME = "Mini SOC"
 
+DEFAULT_KEYLOGGER_CAPTURE_API_INDICATORS = (
+    "setwindowshookex",
+    "getasynckeystate",
+    "pynput.keyboard",
+    "keyboard.hook",
+    "keyboard.listener",
+)
+
+
+def _environment_flag(name: str, default: bool) -> bool:
+    value = os.environ.get(name)
+    if value is None:
+        return default
+    normalized = value.strip().lower()
+    if normalized in {"1", "true", "yes", "on"}:
+        return True
+    if normalized in {"0", "false", "no", "off"}:
+        return False
+    raise ValueError(f"{name} must be a boolean value")
+
+
+def _environment_indicators() -> tuple[str, ...] | None:
+    value = os.environ.get("MINISOC_KEYLOGGER_INDICATORS")
+    if value is None:
+        return None
+    indicators = tuple(
+        indicator.strip().lower()
+        for indicator in value.split(",")
+        if indicator.strip()
+    )
+    if not indicators:
+        raise ValueError("MINISOC_KEYLOGGER_INDICATORS must contain at least one indicator")
+    return indicators
+
 
 def _default_data_directory() -> Path:
     """Return a per-user data path outside the project checkout by default."""
@@ -63,12 +97,34 @@ class AppConfig:
     database_path: Path | None = None
     log_dir: Path | None = None
     retention_days: int = 90
+    keylogger_detection_enabled: bool = True
+    keylogger_capture_api_indicators: tuple[str, ...] = DEFAULT_KEYLOGGER_CAPTURE_API_INDICATORS
     auto_create_dirs: bool = True
 
     def __post_init__(self) -> None:
         """Resolve all paths relative to project root and ensure directories exist."""
         if self.retention_days < 1:
             raise ValueError("retention_days must be at least 1")
+        if not isinstance(self.keylogger_detection_enabled, bool):
+            raise ValueError("keylogger_detection_enabled must be a boolean")
+
+        self.keylogger_detection_enabled = _environment_flag(
+            "MINISOC_KEYLOGGER_ENABLED",
+            self.keylogger_detection_enabled,
+        )
+        environment_indicators = _environment_indicators()
+        if environment_indicators is not None:
+            self.keylogger_capture_api_indicators = environment_indicators
+        else:
+            self.keylogger_capture_api_indicators = tuple(
+                dict.fromkeys(
+                    indicator.strip().lower()
+                    for indicator in self.keylogger_capture_api_indicators
+                    if indicator.strip()
+                )
+            )
+        if not self.keylogger_capture_api_indicators:
+            raise ValueError("keylogger_capture_api_indicators must contain at least one indicator")
 
         # Ensure project root is absolute and resolved
         self.project_root = self.project_root.resolve()
